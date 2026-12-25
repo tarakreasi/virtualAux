@@ -27,6 +27,7 @@ Semua komponen - mulai dari firmware mikrokontroler, aplikasi Desktop/Android, h
 - [Untuk Siapa Ini?](#untuk-siapa-ini)
 - [Perbandingan Solusi](#perbandingan-solusi)
 - [Topologi & Kombinasi](#topologi--kombinasi)
+- [Tampilan Antarmuka](#tampilan-antarmuka)
 - [Fitur Utama](#fitur-utama)
 - [Referensi Hardware](#referensi-hardware)
 - [Cara Pakai & Build (Quick Start)](#cara-pakai--build-quick-start)
@@ -86,6 +87,15 @@ Karena aplikasi dan perangkat keras memakai *wire protocol* yang sama persis, se
 | **Desktop App** (`Win`/`Linux`/`--headless`) | **Hardware RX** / **Android `PENERIMA`** | `Audio PC` (WASAPI / PipeWire), `Mikrofon`, `Folder Musik` (`.mp3`/`.wav`) | Opus `48 kHz` | Khusus Sender; mendukung L3 scan `/24../30` & System Tray |
 | **Android App** (`PENGIRIM`) | **Hardware RX** / **Android `PENERIMA`** | Input audio Android (JNI Opus) | Opus `48 kHz` | `ForegroundService` + `WakeLock` + FIFO `NsdManager` |
 | **Hardware TX Box** (`sender/`) | **Hardware RX Box** (`receiver/`) | Analog Line-In `PCM1808` (`3.5mm`/RCA/Euroblock) | Opus / `pcm24` / `pcm16` | *Zero-software* di PC CS; mendukung kabel RJ45 langsung `2.0 ms` |
+
+---
+
+## Tampilan Antarmuka
+
+| Desktop Sender (`Windows / Linux`) | Receiver Web Console (`:47100`) |
+| :---: | :---: |
+| <img src="docs/images/desktop-sender.png" alt="Aplikasi Desktop Virtual AUX mengirim Audio PC ke Virtual-AUX-RX-01" width="380"/> | <img src="docs/images/receiver-console.png" alt="Web Console Sony Ipela Virtual AUX Receiver status PLAYING" width="420"/> |
+| Status `ON AIR`, pilihan sumber `Audio PC / Mikrofon / Folder Musik`, dan LED VU meter 24-segmen. | Konsol `KONSOL / ATUR`, telemetri `PENGIRIM / PAKET RX / UNDERRUN`, kontrol volume step `-`/`+`, `MUTE`, dan `ADMIN PIN`. |
 
 ---
 
