@@ -1,0 +1,19 @@
+# Private website / marketing landing page drafts (taraKreasi.com)
+docs/LANDING_PAGE_CONCEPT.md
+docs/landing_page_preview.html
+
+# Build artifacts & binaries
+.pio/
+**/.pio/
+build/
+**/build/
+virtual_aux_app/desktop/VirtualAUX
+virtual_aux_app/desktop/*.exe
+virtual_aux_app/desktop/*.syso
+virtual_aux_app/android/*.apk
+virtual_aux_app/android/debug.keystore
+
+# OS / Editor
+.DS_Store
+.vscode/
+*.log

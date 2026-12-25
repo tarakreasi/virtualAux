@@ -1,0 +1,64 @@
+name: Build & Test Virtual AUX
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  linux-and-firmware-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+      - name: Install native audio & graphics build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libopus-dev libgl1-mesa-dev xorg-dev libasound2-dev
+      - name: Run C++ Receiver & Sender unit tests
+        run: |
+          make -C receiver test
+          make -C sender test
+      - name: Run Go tests with race detector & build Linux binary
+        working-directory: virtual_aux_app/desktop
+        run: |
+          go vet -tags nolibopusfile ./...
+          go test -tags nolibopusfile -race -count=1 ./...
+          go build -tags nolibopusfile -trimpath -ldflags="-s -w" -o build/VirtualAUX-linux-amd64 .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VirtualAUX-linux-amd64
+          path: virtual_aux_app/desktop/build/VirtualAUX-linux-amd64
+
+  windows-desktop-build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-opus
+      - name: Test and build VirtualAUX.exe (WASAPI Loopback + Windows GUI)
+        working-directory: virtual_aux_app/desktop
+        run: |
+          export CGO_ENABLED=1
+          export CGO_LDFLAGS="-static-libgcc"
+          go test -tags nolibopusfile -count=1 ./...
+          mkdir -p build
+          go build -tags nolibopusfile -trimpath -ldflags="-s -w -H=windowsgui" -o build/VirtualAUX-windows-amd64.exe .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VirtualAUX-windows-amd64
+          path: virtual_aux_app/desktop/build/VirtualAUX-windows-amd64.exe
