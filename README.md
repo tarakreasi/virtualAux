@@ -21,6 +21,12 @@
 
 Semua komponen - mulai dari firmware mikrokontroler, aplikasi Desktop/Android, hingga spesifikasi protokol IETF (**mDNS RFC 6762/6763**, **HTTP/JSON**, **RTP RFC 3550**, **Opus RFC 6716**, dan **RFC 3927**) - terbuka penuh di bawah lisensi **MIT**.
 
+<div align="center">
+  <img src="docs/images/hardware-pair.jpg" alt="Virtual AUX Hardware Sender dan Receiver Box (RJ45 LAN, 5V DC Barrel Jack, Dual RCA)" width="580"/>
+  <br/>
+  <sub><i>Ilustrasi konsep casing hardware Sender (Line-In RCA) &amp; Receiver (Line-Out RCA) dengan port LAN RJ45 dan suplai 5V DC.</i></sub>
+</div>
+
 ## Daftar Isi
 
 - [Cerita di Balik Proyek](#cerita-di-balik-proyek)
