@@ -11,7 +11,7 @@
 [![Android: arm64-v8a](https://img.shields.io/badge/Android-arm64--v8a-3ddc84.svg)](virtual_aux_app/android/)
 [![Audio: Opus 48kHz / PCM24](https://img.shields.io/badge/Audio-Opus%2048kHz%20%7C%20PCM24-orange.svg)](docs/OPEN_PROTOCOL_SPEC.md)
 
-[Konsep](docs/CONCEPT.md) · [Spesifikasi Protokol](docs/OPEN_PROTOCOL_SPEC.md) · [Arsitektur & Hardware](docs/ARCHITECTURE_AND_ROADMAP.md)
+[Konsep](docs/CONCEPT.md) · [Spesifikasi Protokol](docs/OPEN_PROTOCOL_SPEC.md) · [Arsitektur & Hardware](docs/ARCHITECTURE_AND_ROADMAP.md) · **Bahasa Indonesia** | [English](README.en.md)
 
 </div>
 
