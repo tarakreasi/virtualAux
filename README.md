@@ -17,18 +17,54 @@
 
 ---
 
-**Virtual AUX** memindahkan sinyal audio latar (*BGM*) atau pengumuman dari meja resepsionis / Customer Service ke rak amplifier yang berjarak puluhan hingga ratusan meter melalui jaringan **LAN Ethernet** yang sudah ada, dengan fokus tunggal **1 Sender <-> 1 Receiver Direct Unicast**.
+**Virtual AUX** menggantikan kabel audio analog (`3.5mm` / RCA) antara meja operator / Customer Service dan rak amplifier audio yang berjarak puluhan hingga ratusan meter, melalui jaringan **LAN Ethernet** yang sudah ada - dengan fokus tunggal **1 Sender <-> 1 Receiver Direct Unicast**.
 
 Semua komponen - mulai dari firmware mikrokontroler, aplikasi Desktop/Android, hingga spesifikasi protokol IETF (**mDNS RFC 6762/6763**, **HTTP/JSON**, **RTP RFC 3550**, **Opus RFC 6716**, dan **RFC 3927**) - terbuka penuh di bawah lisensi **MIT**.
 
 ## Daftar Isi
 
+- [Cerita di Balik Proyek](#cerita-di-balik-proyek)
+- [Untuk Siapa Ini?](#untuk-siapa-ini)
+- [Perbandingan Solusi](#perbandingan-solusi)
 - [Topologi & Kombinasi](#topologi--kombinasi)
 - [Fitur Utama](#fitur-utama)
 - [Referensi Hardware](#referensi-hardware)
-- [Quick Start](#quick-start)
-- [Struktur Repositori](#struktur-repositori)
-- [Lisensi](#lisensi)
+- [Cara Pakai & Build (Quick Start)](#cara-pakai--build-quick-start)
+- [Tech Stack & Struktur Repositori](#tech-stack--struktur-repositori)
+- [Disklaimer & Kontak](#disklaimer--kontak)
+
+---
+
+## Cerita di Balik Proyek
+
+Di banyak toko, kafe, klinik, dan lobi kantor, masalahnya hampir selalu sama:
+- Rak amplifier berada di ruang server atau gudang tertutup (`20-100 meter` dari meja kasir / CS).
+- Menarik kabel audio `3.5mm` / RCA menembus dinding mahal dan sering menimbulkan dengung *ground-loop*.
+- Memakai dongle Bluetooth jaraknya terbatas (`< 10 meter`), terputus oleh sekat tembok, dan merepotkan saat *pairing* ulang.
+- Di sisi lain, sistem IP-PA komersial terlalu berlebihan dan mahal hanya untuk menyalurkan musik latar (BGM) satu arah.
+
+**Virtual AUX** lahir dari prinsip sederhana: **merawat dan memanfaatkan infrastruktur yang sudah ada.** Amplifier analog lama yang masih prima dan kabel LAN kantor yang sudah terpasang tetap dipakai; Virtual AUX hanya menjadi jembatan kecil di antaranya supaya staf non-teknis cukup colok, pilih receiver, dan tekan `PUTAR`.
+
+---
+
+## Untuk Siapa Ini?
+
+- ✅ **Cocok untuk:** Toko, kafe, lobi kantor, ruang tunggu klinik, atau ruang kerja dengan jarak meja operator dan amplifier yang berjauhan namun terhubung LAN/switch.
+- ✅ **Cocok untuk:** System integrator & teknisi lapangan yang menginginkan perangkat *zero-config* (colok langsung jalan), atau *single-binary* `VirtualAUX.exe` tanpa install runtime tambahan di komputer kasir.
+- ✅ **Cocok untuk:** Pengguna rumahan / *audiophile* yang ingin menghubungkan dua titik via kabel RJ45 langsung dengan opsi `PCM 24-bit` tanpa switch.
+- ❌ **Bukan untuk:** Proyek gedung bertingkat yang membutuhkan kontrol multi-zona, penjadwalan bel gedung kompleks, interkoneksi SIP/PBX, atau sistem evakuasi kebakaran (EVAC). Gunakan sistem IP-PA enterprise yang memang dirancang untuk standar keselamatan tersebut.
+
+---
+
+## Perbandingan Solusi
+
+| Aspek | **Virtual AUX** | Bluetooth Receiver | Kabel AUX Analog (30m) | IP-PA Enterprise |
+| :--- | :--- | :--- | :--- | :--- |
+| **Jangkauan** | Sepanjang jaringan LAN / L3 VLAN | Terbatas (`< 10 m`), lemah menembus tembok | Butuh tarik kabel baru menembus plafon | Luas (Enterprise LAN) |
+| **Anti-Dengung (*Ground-Loop*)** | Digital lewat Ethernet + isolasi `W5500` | Bebas kabel, rentan putus | Rawan noise & *hum* AC | Digital |
+| **Skalabilitas Ruang Lingkup** | Fokus ketat **1 Sender <-> 1 Receiver** | 1-to-1 jarak dekat | 1-to-1 fisik | Puluhan-ratusan zona + EVAC |
+| **Setup Operator Awam** | Zero-config (mDNS / Auto-IP / 1 klik `PUTAR`) | *Pairing* berulang | Colok langsung | Butuh server & admin IT |
+| **Biaya & Kode** | Open Source (MIT), hardware terjangkau | Murah | Biaya jasa tarik kabel tinggi | Mahal & proprietary |
 
 ---
 
@@ -43,7 +79,7 @@ Semua komponen - mulai dari firmware mikrokontroler, aplikasi Desktop/Android, h
   └─────────────────────┘        (Opus 48 kHz / Hardware P2P PCM)   │
 ```
 
-Karena aplikasi dan perangkat keras memakai *wire protocol* yang sama persis, seluruh jalur berikut langsung kompatibel:
+Karena aplikasi dan perangkat keras memakai *wire protocol* yang sama persis, seluruh kombinasi berikut langsung kompatibel:
 
 | Sisi Pengirim (Sender) | Sisi Penerima (Receiver) | Sumber Audio | Codec | Keterangan |
 | :--- | :--- | :--- | :--- | :--- |
@@ -55,10 +91,11 @@ Karena aplikasi dan perangkat keras memakai *wire protocol* yang sama persis, se
 
 ## Fitur Utama
 
-- **Plug & Play Lintas Topologi:** Menunggu DHCP router hingga **`7 detik`** (`AUTOIP_DHCP_WAIT_MS`) lalu fallback otomatis ke **Link-Local RFC 3927** anti-bentrok (`Sender 169.254.130..239.x`, `Receiver 169.254.10..119.x`) untuk kabel RJ45 langsung, disertai re-probe DHCP ber-backoff (`30-300 detik`) dan opsi **`Mode IP: Manual`** untuk VLAN statis.
+- **Plug & Play Tanpa Ribet:** Menunggu DHCP router hingga **`7 detik`** (`AUTOIP_DHCP_WAIT_MS`) lalu fallback otomatis ke **Link-Local RFC 3927** anti-bentrok (`Sender 169.254.130..239.x`, `Receiver 169.254.10..119.x`) untuk kabel RJ45 langsung, disertai re-probe DHCP ber-backoff (`30-300 detik`) dan opsi **`Mode IP: Manual`** untuk VLAN statis.
 - **Discovery L2 & L3 Multi-Hop:** Iklan mDNS `_virtualaux._udp.local.` (11 atribut TXT), Unicast DNS-SD, serta parallel HTTP probe ke IP/host/CIDR (`/24../30`) dan riwayat target terbaru.
 - **Web Console Sony Ipela (`:47100` RX / `:80` TX):** Antarmuka rack studio gelap 2-tab (**`KONSOL`** & **`ATUR`**) dengan **LED VU Meter 24-segmen + peak-hold (`-60..0 dBFS`)**, kontrol volume step `-`/`+` & mute, `Kunci Receiver`, dan telemetri kesehatan hardware.
-- **Kualitas Audio & Proteksi Anti-Sabotase:** Penandaan QoS **DSCP EF (`0xB8`)** pada paket RTP UDP, penguncian IP sumber + `SSRC`, opsi **`Admin PIN`**, *silence watchdog* fade-out `<= 2 detik` (`4 detik` saat `jitter_ms > 100`), DAC hardware soft-mute `XSMT` (`esp32s3`), Watchdog Timer `8 detik`, serta tombol fisik factory reset `5 detik`.
+- **Desktop Pengalaman *Single-Binary*:** Pada Windows, `VirtualAUX.exe` berjalan mandiri tanpa jendela terminal maupun DLL eksternal (`-H=windowsgui` + libopus statis), otomatis menyimpan preferensi terakhir, dan bersembunyi di System Tray saat `ON AIR`.
+- **Proteksi Audio & Anti-Sabotase:** Penandaan QoS **DSCP EF (`0xB8`)** pada paket RTP UDP, penguncian IP sumber + `SSRC`, opsi **`Admin PIN`**, *silence watchdog* fade-out `<= 2 detik` (`4 detik` saat `jitter_ms > 100`), DAC hardware soft-mute `XSMT` (`esp32s3`), Watchdog Timer `8 detik`, serta tombol fisik factory reset `5 detik`.
 
 ---
 
@@ -81,10 +118,13 @@ Firmware mendukung dua target papan ESP32 di `platformio.ini`: **`[env:esp32s3]`
 
 ---
 
-## Quick Start
+## Cara Pakai & Build (Quick Start)
 
 ### 1. Aplikasi Desktop (Windows `.exe` & Linux)
 
+**Windows:** Jalankan langsung `VirtualAUX.exe` (klik 2x, tanpa terminal), pilih receiver di LAN, pilih sumber (`Audio PC` / `Mikrofon` / `Folder Musik`), lalu tekan **`PUTAR`**.
+
+**Build dari Source:**
 ```bash
 # Build native Linux GUI & headless CLI
 cd virtual_aux_app/desktop
@@ -102,6 +142,8 @@ go build -tags nolibopusfile -trimpath -ldflags="-s -w" -o VirtualAUX .
 
 ### 2. Aplikasi Android (`arm64-v8a` APK)
 
+Install `virtual-aux.apk`, pilih mode **`PENGIRIM`** atau **`PENERIMA`**, tekan **`SCAN`** untuk memilih receiver di LAN, lalu tekan **`PUTAR`**.
+
 ```bash
 ./virtual_aux_app/android/build.sh
 # Output APK: virtual_aux_app/android/build/virtual-aux.apk
@@ -117,7 +159,7 @@ cd receiver && pio run -e esp32dev -t upload --upload-port /dev/ttyUSB0
 cd sender && pio run -e esp32dev -t upload --upload-port /dev/ttyUSB0
 ```
 
-Setelah menyala, buka Web Console Receiver di `http://<ip-receiver>:47100/` atau Web Setup Sender di `http://<ip-sender>/`.
+Setelah kabel LAN terhubung, buka Web Console Receiver di `http://<ip-receiver>:47100/` atau Web Setup Sender di `http://<ip-sender>/`.
 
 ### 4. Suite Pengujian & E2E (Host)
 
@@ -127,11 +169,15 @@ Setelah menyala, buka Web Console Receiver di `http://<ip-receiver>:47100/` atau
 
 ---
 
-## Struktur Repositori
+## Tech Stack & Struktur Repositori
+
+- **Firmware Embedded:** C++17 (Arduino-ESP32 / ESP-IDF 4.4 & 5.x), PlatformIO, fixed-point **Opus 1.3.1**, SPI **W5500**.
+- **Aplikasi Desktop:** **Go 1.21+** (`Fyne` GUI, `malgo` WASAPI/PipeWire audio, `pion/rtp`, `hraban/opus`).
+- **Aplikasi Android:** Java + JNI C++ (`Opus 1.3.1` `arm64-v8a`, `NsdManager`, `AudioRecord` / `AudioTrack`).
 
 | Direktori / File | Fungsi |
 | :--- | :--- |
-| [`docs/`](docs/) | Konsep produk, spesifikasi protokol v1, arsitektur & pinout hardware, serta konsep landing page |
+| [`docs/`](docs/) | Konsep produk ([`CONCEPT.md`](docs/CONCEPT.md)), spesifikasi protokol ([`OPEN_PROTOCOL_SPEC.md`](docs/OPEN_PROTOCOL_SPEC.md)), & arsitektur hardware ([`ARCHITECTURE_AND_ROADMAP.md`](docs/ARCHITECTURE_AND_ROADMAP.md)) |
 | [`sender/`](sender/) | Firmware Hardware LAN Sender (`W5500 + PCM1808`, Web Setup `:80`) + unit test host C++ |
 | [`receiver/`](receiver/) | Firmware Hardware LAN Receiver (`W5500 + PCM5102A`, Web Console `:47100`) + unit test host C++ |
 | [`virtual_aux_app/desktop/`](virtual_aux_app/desktop/) | Aplikasi Go Desktop Sender (Windows/Linux GUI + `--headless` CLI + test Go) |
@@ -141,9 +187,14 @@ Setelah menyala, buka Web Console Receiver di `http://<ip-receiver>:47100/` atau
 
 ---
 
-## Lisensi
+## Disklaimer & Kontak
 
-Didistribusikan di bawah **MIT License**. Lihat berkas [LICENSE](LICENSE) untuk detail lengkap.
+Project open-source ini dibagikan di bawah lisensi **[MIT License](LICENSE)** *"sebagaimana adanya"* (*AS IS*) tanpa garansi tersurat maupun tersirat. Pengguna bertanggung jawab penuh atas perakitan perangkat keras, catu daya, dan operasional pada instalasi audio masing-masing.
+
+- **GitHub:** [tarakreasi/virtualAux](https://github.com/tarakreasi/virtualAux)
+- **Website:** [tarakreasi.com](https://tarakreasi.com)
+- **LinkedIn:** [Tri Wantoro](https://www.linkedin.com/in/twantoro)
+- **Email:** ajarsinau@gmail.com
 
 ---
-Tri Wantoro | [taraKreasi.com](https://tarakreasi.com)
+Tri Wantoro | taraKreasi.com - *"Stay humble, keep learning."*
