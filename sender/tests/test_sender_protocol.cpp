@@ -196,8 +196,14 @@ void testAutoIpAndAudiophilePcm24AndPcm16Tx() {
     assert(n_ull == 12 + ULL_PCM_FRAME_SAMPLES * 2 * 3);
     assert((stack_rtp[1] & 0x7F) == PAYLOAD_TYPE_PCM24);
 
-    SenderConfig quoted_cfg = SenderConfig::fromJsonPatch(R"({"device_name":"Mixer \"Main\"","eth_ip":"999.0.0.1"})", base);
+    SenderConfig quoted_cfg = SenderConfig::fromJsonPatch(R"({"device_name":"Mixer \"Main\"","eth_ip":"999.0.0.1","eth_dns":"10.0.0.53"})", base);
     assert(quoted_cfg.eth_ip == base.eth_ip); // Invalid IPv4 rejected
+    assert(quoted_cfg.eth_dns == "10.0.0.53");
+    assert(SenderConfig::toJson(quoted_cfg).find("\"eth_dns\":\"10.0.0.53\"") != std::string::npos);
+    SenderConfig bad_dns = SenderConfig::fromJsonPatch(R"({"eth_dns":"not-an-ip"})", quoted_cfg);
+    assert(bad_dns.eth_dns == "10.0.0.53");
+    SenderConfig clear_dns = SenderConfig::fromJsonPatch(R"({"eth_dns":""})", quoted_cfg);
+    assert(clear_dns.eth_dns.empty());
     std::string escaped_req = buildSessionStartJson(quoted_cfg, false);
     assert(escaped_req.find("Mixer \\\"Main\\\"") != std::string::npos);
     assert(generateRandomSsrc() != 0);

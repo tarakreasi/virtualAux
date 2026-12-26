@@ -38,6 +38,12 @@ public class VirtualAuxService extends Service {
     public static final String ACTION_STOP = "com.tarakreasi.virtualaux.STOP";
     public static final String ACTION_SET_VOLUME = "com.tarakreasi.virtualaux.SET_VOLUME";
     public static final String EXTRA_TARGET_IP = "target_ip";
+    public static final String EXTRA_CTRL_PORT = "ctrl_port";
+    public static final String EXTRA_RTP_PORT = "rtp_port";
+    public static final String EXTRA_BITRATE_KBPS = "bitrate_kbps";
+    public static final String EXTRA_FORCE_TAKEOVER = "force_takeover";
+    public static final String EXTRA_DEVICE_NAME = "device_name";
+    public static final String EXTRA_JITTER_DEPTH = "jitter_depth";
     public static final String EXTRA_CHANNELS = "channels";
     public static final String EXTRA_VOLUME = "volume";
     public static final String EXTRA_MUTED = "muted";
@@ -122,40 +128,60 @@ public class VirtualAuxService extends Service {
         }
 
         int channels = intent.getIntExtra(EXTRA_CHANNELS, 2);
+        int ctrlPort = intent.getIntExtra(EXTRA_CTRL_PORT, VirtualAuxProtocol.DEFAULT_CTRL_PORT);
+        if (ctrlPort < 1 || ctrlPort > 65535) ctrlPort = VirtualAuxProtocol.DEFAULT_CTRL_PORT;
+        int rtpPort = intent.getIntExtra(EXTRA_RTP_PORT, VirtualAuxProtocol.DEFAULT_RTP_PORT);
+        if (rtpPort < 1 || rtpPort > 65535) rtpPort = VirtualAuxProtocol.DEFAULT_RTP_PORT;
+        int bitrateKbps = intent.getIntExtra(EXTRA_BITRATE_KBPS, 0);
+        if (bitrateKbps != 0) bitrateKbps = Math.max(32, Math.min(160, bitrateKbps));
+        boolean forceTakeover = intent.getBooleanExtra(EXTRA_FORCE_TAKEOVER, false);
+        String deviceName = intent.getStringExtra(EXTRA_DEVICE_NAME);
+        if (deviceName == null || deviceName.trim().isEmpty()) {
+            deviceName = "Android-" + Build.MODEL;
+        } else {
+            deviceName = deviceName.trim();
+        }
+        int jitterDepth = Math.max(2, Math.min(10, intent.getIntExtra(EXTRA_JITTER_DEPTH, 3)));
+
         if (ACTION_START_SENDER.equals(intent.getAction())) {
             String targetIp = intent.getStringExtra(EXTRA_TARGET_IP);
             stopAll();
-            startSender(targetIp, channels);
+            startSender(targetIp, ctrlPort, channels, bitrateKbps, forceTakeover);
         } else if (ACTION_START_RECEIVER.equals(intent.getAction())) {
             stopAll();
-            startReceiver(channels);
+            startReceiver(deviceName, ctrlPort, rtpPort, channels, jitterDepth);
         }
         return START_STICKY;
     }
 
-    private void startSender(String targetIp, int channels) {
-        if (targetIp == null || targetIp.trim().isEmpty()) {
+    private void startSender(String targetIp, int ctrlPort, int channels, int bitrateKbps, boolean forceTakeover) {
+        VirtualAuxProtocol.HostPort hp = VirtualAuxProtocol.parseHostPort(targetIp, ctrlPort);
+        if (hp.host.isEmpty()) {
             broadcastStatus("ERROR: Target IP kosong");
             return;
         }
         senderMode = true;
         running.set(true);
         acquireWakeLock();
-        workerThread = new Thread(() -> runSenderLoop(targetIp.trim(), channels), "VAuxSender");
+        workerThread = new Thread(
+                () -> runSenderLoop(hp.host, hp.port, channels, bitrateKbps, forceTakeover),
+                "VAuxSender");
         workerThread.start();
     }
 
-    private void startReceiver(int channels) {
+    private void startReceiver(String deviceName, int ctrlPort, int rtpPort, int channels, int jitterDepth) {
         senderMode = false;
         running.set(true);
         acquireWakeLock();
-        workerThread = new Thread(() -> runReceiverLoop(channels), "VAuxReceiver");
+        workerThread = new Thread(
+                () -> runReceiverLoop(deviceName, ctrlPort, rtpPort, channels, jitterDepth),
+                "VAuxReceiver");
         workerThread.start();
     }
 
-    private void runSenderLoop(String targetHost, int channels) {
+    private void runSenderLoop(String targetHost, int resolvedCtrlPort, int channels, int bitrateKbps, boolean forceTakeover) {
         final SecureRandom rng = new SecureRandom();
-        final int bitrate = (channels == 1) ? 48 : 96;
+        final int bitrate = bitrateKbps > 0 ? bitrateKbps : ((channels == 1) ? 48 : 96);
         long backoffMs = 1500;
 
         while (running.get()) {
@@ -174,8 +200,8 @@ public class VirtualAuxService extends Service {
                 resolvedIp = dst.getHostAddress();
                 long ssrc = rng.nextInt() & 0xFFFFFFFFL;
                 if (ssrc == 0) ssrc = 0x414E4452L;
-                String req = VirtualAuxProtocol.buildSessionStartRequest(Build.MODEL, channels, bitrate, false, ssrc);
-                HttpResult startRes = httpPostJson("http://" + resolvedIp + ":" + VirtualAuxProtocol.DEFAULT_CTRL_PORT + "/api/v1/session/start", req);
+                String req = VirtualAuxProtocol.buildSessionStartRequest(Build.MODEL, channels, bitrate, forceTakeover, ssrc);
+                HttpResult startRes = httpPostJson("http://" + resolvedIp + ":" + resolvedCtrlPort + "/api/v1/session/start", req);
                 if (startRes.code != 200 || !VirtualAuxProtocol.extractJsonBool(startRes.body, "ok", false)) {
                     String errMsg = VirtualAuxProtocol.extractJsonString(startRes.body, "error", "refused");
                     broadcastStatus(startRes.code == 409 ? "Receiver sibuk (" + errMsg + ")" : "Menunggu receiver (" + errMsg + ")");
@@ -233,14 +259,14 @@ public class VirtualAuxService extends Service {
                             try {
                                 String volBody = "{\"session_token\":\"" + VirtualAuxProtocol.escapeJson(kaTok) +
                                         "\",\"volume\":" + masterVolume + ",\"muted\":" + (muted ? "true" : "false") + "}";
-                                httpPostJson("http://" + kaIp + ":" + VirtualAuxProtocol.DEFAULT_CTRL_PORT + "/api/v1/volume", volBody);
+                                httpPostJson("http://" + kaIp + ":" + resolvedCtrlPort + "/api/v1/volume", volBody);
                             } catch (Exception ignored) {}
                         }
                         long now = System.currentTimeMillis();
                         if (now - lastKa >= VirtualAuxProtocol.KEEPALIVE_INTERVAL_MS) {
                             lastKa = now;
                             try {
-                                HttpResult kr = httpPostJson("http://" + kaIp + ":" + VirtualAuxProtocol.DEFAULT_CTRL_PORT + "/api/v1/session/keepalive",
+                                HttpResult kr = httpPostJson("http://" + kaIp + ":" + resolvedCtrlPort + "/api/v1/session/keepalive",
                                         "{\"session_token\":\"" + VirtualAuxProtocol.escapeJson(kaTok) + "\"}");
                                 if (kr.code == 200) {
                                     kaFailStreak = 0;
@@ -312,7 +338,7 @@ public class VirtualAuxService extends Service {
                 }
                 if (!token.isEmpty()) {
                     try {
-                        httpPostJson("http://" + resolvedIp + ":" + VirtualAuxProtocol.DEFAULT_CTRL_PORT + "/api/v1/session/stop",
+                        httpPostJson("http://" + resolvedIp + ":" + resolvedCtrlPort + "/api/v1/session/stop",
                                 "{\"session_token\":\"" + VirtualAuxProtocol.escapeJson(token) + "\"}");
                     } catch (Exception ignored) {}
                 }
@@ -330,10 +356,10 @@ public class VirtualAuxService extends Service {
         broadcastStatus("IDLE");
     }
 
-    private void runReceiverLoop(int defaultChannels) {
+    private void runReceiverLoop(String deviceName, int ctrlPort, int rtpPort, int defaultChannels, int jitterDepth) {
         final VirtualAuxProtocol.ReceiverStateMachine sm =
-                new VirtualAuxProtocol.ReceiverStateMachine("Android-" + Build.MODEL, VirtualAuxProtocol.DEFAULT_RTP_PORT);
-        final VirtualAuxProtocol.RingJitterBuffer jb = new VirtualAuxProtocol.RingJitterBuffer(3);
+                new VirtualAuxProtocol.ReceiverStateMachine(deviceName, rtpPort);
+        final VirtualAuxProtocol.RingJitterBuffer jb = new VirtualAuxProtocol.RingJitterBuffer(jitterDepth);
         final Object audioLock = new Object();
         final long[] decHandle = new long[]{0};
         final AudioTrack[] trackHolder = new AudioTrack[]{null};
@@ -371,8 +397,7 @@ public class VirtualAuxService extends Service {
                     trackHolder[0].play();
                     jb.reset();
                 }
-                mdnsHelper.registerReceiver("Android-" + Build.MODEL, channels,
-                        VirtualAuxProtocol.DEFAULT_CTRL_PORT, VirtualAuxProtocol.DEFAULT_RTP_PORT, true);
+                mdnsHelper.registerReceiver(deviceName, channels, ctrlPort, rtpPort, true);
                 broadcastStatus("RX PLAYING (" + (channels == 2 ? "Stereo" : "Mono") + ")");
                 return true;
             }
@@ -382,9 +407,8 @@ public class VirtualAuxService extends Service {
                 synchronized (audioLock) {
                     releaseAudioLocked(jb, trackHolder, decHandle);
                 }
-                mdnsHelper.registerReceiver("Android-" + Build.MODEL, defaultChannels,
-                        VirtualAuxProtocol.DEFAULT_CTRL_PORT, VirtualAuxProtocol.DEFAULT_RTP_PORT, false);
-                broadcastStatus("RX STANDBY (:" + VirtualAuxProtocol.DEFAULT_CTRL_PORT + ")");
+                mdnsHelper.registerReceiver(deviceName, defaultChannels, ctrlPort, rtpPort, false);
+                broadcastStatus("RX STANDBY (:" + ctrlPort + ")");
             }
 
             @Override
@@ -394,21 +418,20 @@ public class VirtualAuxService extends Service {
             }
         });
 
-        mdnsHelper.registerReceiver("Android-" + Build.MODEL, defaultChannels,
-                VirtualAuxProtocol.DEFAULT_CTRL_PORT, VirtualAuxProtocol.DEFAULT_RTP_PORT, false);
-        broadcastStatus("RX STANDBY (:" + VirtualAuxProtocol.DEFAULT_CTRL_PORT + ")");
+        mdnsHelper.registerReceiver(deviceName, defaultChannels, ctrlPort, rtpPort, false);
+        broadcastStatus("RX STANDBY (:" + ctrlPort + ")");
 
         ServerSocket httpServer = null;
         DatagramSocket rtpSock = null;
         try {
             httpServer = new ServerSocket();
             httpServer.setReuseAddress(true);
-            httpServer.bind(new InetSocketAddress(VirtualAuxProtocol.DEFAULT_CTRL_PORT));
+            httpServer.bind(new InetSocketAddress(ctrlPort));
             httpServer.setSoTimeout(500);
 
             rtpSock = new DatagramSocket(null);
             rtpSock.setReuseAddress(true);
-            rtpSock.bind(new InetSocketAddress(VirtualAuxProtocol.DEFAULT_RTP_PORT));
+            rtpSock.bind(new InetSocketAddress(rtpPort));
             rtpSock.setSoTimeout(500);
 
             final DatagramSocket rtpRef = rtpSock;

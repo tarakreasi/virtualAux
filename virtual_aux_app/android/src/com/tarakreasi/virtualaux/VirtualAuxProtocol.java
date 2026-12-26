@@ -15,6 +15,34 @@ public final class VirtualAuxProtocol {
     public static final int SILENCE_WATCHDOG_MS = 2000;
     public static final String MDNS_SERVICE_TYPE = "_virtualaux._udp.";
 
+    public static final class HostPort {
+        public final String host;
+        public final int port;
+
+        public HostPort(String host, int port) {
+            this.host = host;
+            this.port = port;
+        }
+    }
+
+    public static HostPort parseHostPort(String raw, int defaultPort) {
+        if (raw == null) return new HostPort("", defaultPort);
+        String s = raw.trim();
+        int firstColon = s.indexOf(':');
+        if (firstColon > 0 && firstColon == s.lastIndexOf(':')) {
+            String h = s.substring(0, firstColon).trim();
+            String pStr = s.substring(firstColon + 1).trim();
+            try {
+                int p = Integer.parseInt(pStr);
+                if (p >= 1 && p <= 65535) {
+                    return new HostPort(h, p);
+                }
+            } catch (NumberFormatException ignored) {}
+            return new HostPort(h, defaultPort);
+        }
+        return new HostPort(s, defaultPort);
+    }
+
     private VirtualAuxProtocol() {}
 
     public static byte[] wrapRtpOpus(int seq, long timestamp, long ssrc, byte[] opusPayload) {

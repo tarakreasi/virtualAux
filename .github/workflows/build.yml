@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.21'
+          go-version-file: virtual_aux_app/desktop/go.mod
           cache-dependency-path: virtual_aux_app/desktop/go.sum
       - name: Install native audio & graphics build deps
         run: |
@@ -23,6 +23,14 @@ jobs:
         run: |
           make -C receiver test
           make -C sender test
+      - name: Run Android JVM protocol unit tests
+        working-directory: virtual_aux_app/android
+        run: |
+          mkdir -p build/test-classes
+          javac -source 11 -target 11 -d build/test-classes \
+            src/com/tarakreasi/virtualaux/VirtualAuxProtocol.java \
+            tests/VirtualAuxProtocolTest.java
+          java -ea -cp build/test-classes VirtualAuxProtocolTest
       - name: Run Go tests with race detector & build Linux binary
         working-directory: virtual_aux_app/desktop
         run: |
@@ -43,7 +51,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.21'
+          go-version-file: virtual_aux_app/desktop/go.mod
           cache-dependency-path: virtual_aux_app/desktop/go.sum
       - uses: msys2/setup-msys2@v2
         with:

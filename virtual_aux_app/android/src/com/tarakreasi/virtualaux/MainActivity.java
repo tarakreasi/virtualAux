@@ -147,7 +147,10 @@ public class MainActivity extends Activity {
         tvScanHint.setVisibility(View.GONE);
         String selectedIp = etTargetIp.getText().toString().trim();
         for (MdnsHelper.ReceiverEndpoint ep : list) {
-            boolean selected = ep.host.equals(selectedIp);
+            String targetValue = ep.ctrlPort != VirtualAuxProtocol.DEFAULT_CTRL_PORT
+                    ? (ep.host + ":" + ep.ctrlPort)
+                    : ep.host;
+            boolean selected = ep.host.equals(selectedIp) || targetValue.equals(selectedIp);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -173,7 +176,10 @@ public class MainActivity extends Activity {
             tvName.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
 
             TextView tvMeta = new TextView(this);
-            tvMeta.setText(ep.host + (ep.busy ? " · Sibuk" : " · Siap"));
+            String hostLabel = ep.ctrlPort != VirtualAuxProtocol.DEFAULT_CTRL_PORT
+                    ? (ep.host + ":" + ep.ctrlPort)
+                    : ep.host;
+            tvMeta.setText(hostLabel + (ep.busy ? " · Sibuk" : " · Siap"));
             tvMeta.setTextColor(selected ? Color.parseColor("#93C5FD") : Color.parseColor("#9AA1AD"));
             tvMeta.setTextSize(11f);
             tvMeta.setTypeface(Typeface.MONOSPACE);
@@ -183,7 +189,7 @@ public class MainActivity extends Activity {
             row.addView(tvMeta);
             row.setOnClickListener(v -> {
                 if (active) return;
-                etTargetIp.setText(ep.host);
+                etTargetIp.setText(targetValue);
                 renderDiscoveredList(list);
             });
             llReceiverList.addView(row);
@@ -258,7 +264,11 @@ public class MainActivity extends Activity {
                 if (receivers.isEmpty()) return;
                 List<MdnsHelper.ReceiverEndpoint> list = new ArrayList<>(receivers.values());
                 if (etTargetIp.getText().toString().trim().isEmpty()) {
-                    etTargetIp.setText(list.get(0).host);
+                    MdnsHelper.ReceiverEndpoint first = list.get(0);
+                    String val = first.ctrlPort != VirtualAuxProtocol.DEFAULT_CTRL_PORT
+                            ? (first.host + ":" + first.ctrlPort)
+                            : first.host;
+                    etTargetIp.setText(val);
                 }
                 renderDiscoveredList(list);
             }));
@@ -331,8 +341,11 @@ public class MainActivity extends Activity {
                 int ch = rbStereo.isChecked() ? 2 : 1;
                 i.putExtra(VirtualAuxService.EXTRA_CHANNELS, ch);
                 if (rbSender.isChecked()) {
+                    VirtualAuxProtocol.HostPort hp = VirtualAuxProtocol.parseHostPort(
+                            etTargetIp.getText().toString().trim(), VirtualAuxProtocol.DEFAULT_CTRL_PORT);
                     i.setAction(VirtualAuxService.ACTION_START_SENDER);
-                    i.putExtra(VirtualAuxService.EXTRA_TARGET_IP, etTargetIp.getText().toString().trim());
+                    i.putExtra(VirtualAuxService.EXTRA_TARGET_IP, hp.host);
+                    i.putExtra(VirtualAuxService.EXTRA_CTRL_PORT, hp.port);
                 } else {
                     i.setAction(VirtualAuxService.ACTION_START_RECEIVER);
                 }

@@ -176,7 +176,10 @@ bool ethHwBegin() {
     buscfg.sclk_io_num = PIN_W5500_SCK;
     buscfg.quadwp_io_num = -1;
     buscfg.quadhd_io_num = -1;
-    er = spi_bus_initialize(SPI3_HOST, &buscfg, SPI_DMA_CH_AUTO);
+#ifndef VAUX_W5500_SPI_HOST
+#define VAUX_W5500_SPI_HOST SPI3_HOST
+#endif
+    er = spi_bus_initialize(VAUX_W5500_SPI_HOST, &buscfg, SPI_DMA_CH_AUTO);
     if (er != ESP_OK && er != ESP_ERR_INVALID_STATE) {
         Serial.printf("[ETH] spi_bus_initialize gagal: %d\n", er);
         return false;
@@ -187,10 +190,10 @@ bool ethHwBegin() {
         devcfg.command_bits = 16;
         devcfg.address_bits = 8;
         devcfg.mode = 0;
-        devcfg.clock_speed_hz = 16 * 1000 * 1000;
+        devcfg.clock_speed_hz = VAUX_W5500_SPI_CLOCK_HZ;
         devcfg.spics_io_num = PIN_W5500_CS;
         devcfg.queue_size = 20;
-        if (spi_bus_add_device(SPI3_HOST, &devcfg, &g_idf_spi_hdl) != ESP_OK || !g_idf_spi_hdl) {
+        if (spi_bus_add_device(VAUX_W5500_SPI_HOST, &devcfg, &g_idf_spi_hdl) != ESP_OK || !g_idf_spi_hdl) {
             Serial.println("[ETH] spi_bus_add_device W5500 gagal");
             return false;
         }
@@ -240,7 +243,7 @@ bool ethHwBegin() {
     return true;
 }
 
-void ethSetManualOrLinkLocal(IPAddress ip, IPAddress gw, IPAddress mask) {
+void ethSetManualOrLinkLocal(IPAddress ip, IPAddress gw, IPAddress mask, IPAddress dns = IPAddress(0, 0, 0, 0)) {
     if (!g_idf_eth_netif) return;
     esp_netif_dhcpc_stop(g_idf_eth_netif);
     esp_netif_ip_info_t info = {};
@@ -250,6 +253,12 @@ void ethSetManualOrLinkLocal(IPAddress ip, IPAddress gw, IPAddress mask) {
     if (esp_netif_set_ip_info(g_idf_eth_netif, &info) == ESP_OK) {
         g_idf_eth_ip = ip;
         g_idf_eth_has_ip = (ip != IPAddress(0, 0, 0, 0));
+    }
+    if (dns != IPAddress(0, 0, 0, 0)) {
+        esp_netif_dns_info_t dinfo = {};
+        dinfo.ip.type = ESP_IPADDR_TYPE_V4;
+        dinfo.ip.u_addr.ip4.addr = static_cast<uint32_t>(dns);
+        esp_netif_set_dns_info(g_idf_eth_netif, ESP_NETIF_DNS_MAIN, &dinfo);
     }
 }
 
@@ -287,18 +296,24 @@ bool ReceiverNetwork::startEthernet(const ReceiverConfig& cfg) {
     bool ok = ETH.begin(ETH_PHY_W5500, 1, PIN_W5500_CS, PIN_W5500_INT, PIN_W5500_RST, SPI);
     eth_started_ = ok;
     if (ok && !cfg.eth_dhcp) {
+        IPAddress gw = parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1));
+        IPAddress dns = parseIpOr(cfg.eth_dns, gw);
         ETH.config(parseIpOr(cfg.eth_ip, IPAddress(192, 168, 1, 210)),
-                   parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1)),
-                   parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)));
+                   gw,
+                   parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)),
+                   dns);
     }
     return ok;
 #else
     bool ok = ethHwBegin();
     eth_started_ = ok;
     if (ok && !cfg.eth_dhcp) {
+        IPAddress gw = parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1));
+        IPAddress dns = parseIpOr(cfg.eth_dns, gw);
         ethSetManualOrLinkLocal(parseIpOr(cfg.eth_ip, IPAddress(192, 168, 1, 210)),
-                                parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1)),
-                                parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)));
+                                gw,
+                                parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)),
+                                dns);
     }
     return ok;
 #endif
@@ -310,9 +325,12 @@ void ReceiverNetwork::applyNetworkConfig(const ReceiverConfig& cfg) {
     if (cfg.eth_dhcp) {
         ETH.config(IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0));
     } else {
+        IPAddress gw = parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1));
+        IPAddress dns = parseIpOr(cfg.eth_dns, gw);
         ETH.config(parseIpOr(cfg.eth_ip, IPAddress(192, 168, 1, 210)),
-                   parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1)),
-                   parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)));
+                   gw,
+                   parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)),
+                   dns);
     }
     if (mdns_started_) {
         MDNS.end();
@@ -322,9 +340,12 @@ void ReceiverNetwork::applyNetworkConfig(const ReceiverConfig& cfg) {
     if (cfg.eth_dhcp) {
         ethEnableDhcp();
     } else {
+        IPAddress gw = parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1));
+        IPAddress dns = parseIpOr(cfg.eth_dns, gw);
         ethSetManualOrLinkLocal(parseIpOr(cfg.eth_ip, IPAddress(192, 168, 1, 210)),
-                                parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1)),
-                                parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)));
+                                gw,
+                                parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)),
+                                dns);
     }
     if (mdns_started_) {
         mdns_free();
@@ -450,7 +471,13 @@ void ReceiverNetwork::refreshMdns(const ReceiverConfig& cfg, bool busy) {
         MDNS.addServiceTxt("virtualaux", "udp", "ver", "1");
         MDNS.addServiceTxt("virtualaux", "udp", "name", cfg.device_name.c_str());
         MDNS.addServiceTxt("virtualaux", "udp", "kind", "receiver");
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
         MDNS.addServiceTxt("virtualaux", "udp", "platform", "esp32s3");
+#elif defined(CONFIG_IDF_TARGET_ESP32)
+        MDNS.addServiceTxt("virtualaux", "udp", "platform", "esp32");
+#else
+        MDNS.addServiceTxt("virtualaux", "udp", "platform", "esp32-idf5");
+#endif
         MDNS.addServiceTxt("virtualaux", "udp", "codec", "opus");
         MDNS.addServiceTxt("virtualaux", "udp", "codecs", "opus,pcm24,pcm16");
         MDNS.addServiceTxt("virtualaux", "udp", "rate", "48000");

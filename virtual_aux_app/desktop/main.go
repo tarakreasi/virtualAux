@@ -82,6 +82,7 @@ type DesktopSender struct {
 	token         string
 	channels      int
 	bitrateKbps   int
+	adminPin      string
 	volume        int
 	muted         bool
 	sourceMode    string // "system", "mic", or "playlist"
@@ -113,6 +114,18 @@ func (s *DesktopSender) IsRunning() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.running
+}
+
+func (s *DesktopSender) SetAdminPin(pin string) {
+	s.mu.Lock()
+	s.adminPin = strings.TrimSpace(pin)
+	s.mu.Unlock()
+}
+
+func (s *DesktopSender) getAdminPin() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.adminPin
 }
 
 func (s *DesktopSender) VolumeState() (int, bool) {
@@ -179,6 +192,7 @@ func (s *DesktopSender) Start(targetHost string, ctrlPort int, senderName string
 		BitrateKbps:   bitrateKbps,
 		SSRC:          ssrc,
 		ForceTakeover: forceTakeover,
+		AdminPin:      s.getAdminPin(),
 	})
 	if err != nil {
 		if code == 409 {
@@ -400,6 +414,7 @@ func (s *DesktopSender) sessionSupervisorLoop(stopCh chan struct{}, targetHost, 
 				BitrateKbps:   bitrateKbps,
 				SSRC:          nextSSRC,
 				ForceTakeover: false,
+				AdminPin:      s.getAdminPin(),
 			})
 			if err == nil && res.OK {
 				curIP = resolved
@@ -672,8 +687,19 @@ func (s *DesktopSender) streamLoop(stopCh chan struct{}, enc *OpusEncoderSession
 	<-txDone
 }
 
-func runHeadlessSender(name, targetHost string, ctrlPort, channels int, musicDir string) {
+func resolveOpusBitrate(channels, overrideKbps int) int {
+	if overrideKbps >= 32 && overrideKbps <= 160 {
+		return overrideKbps
+	}
+	if channels == 1 {
+		return 64
+	}
+	return 96
+}
+
+func runHeadlessSender(name, targetHost string, ctrlPort, channels, bitrateKbps int, musicDir, adminPin string) {
 	sender := NewDesktopSender()
+	sender.SetAdminPin(adminPin)
 	sender.onStatus = func(_ bool, _ string, txt string, _ float64) {
 		fmt.Printf("[Virtual AUX TX] %s\n", txt)
 	}
@@ -681,10 +707,7 @@ func runHeadlessSender(name, targetHost string, ctrlPort, channels int, musicDir
 	if strings.TrimSpace(musicDir) != "" {
 		srcMode = "playlist"
 	}
-	br := 96
-	if channels == 1 {
-		br = 64
-	}
+	br := resolveOpusBitrate(channels, bitrateKbps)
 	for {
 		err := sender.Start(targetHost, ctrlPort, name, channels, br, srcMode, musicDir, CaptureDeviceInfo{}, false)
 		if err == nil {
@@ -707,6 +730,8 @@ func main() {
 	dirFlag := flag.String("dir", "", "Music folder path (.mp3/.wav) for headless BGM sender")
 	ctrlFlag := flag.Int("ctrl", DefaultCtrlPort, "Control HTTP/JSON port")
 	chFlag := flag.Int("ch", 2, "Default audio channels (1=mono, 2=stereo)")
+	bitrateFlag := flag.Int("bitrate", 0, "Opus bitrate in kbps (0=auto: 96 stereo / 64 mono, range 32..160)")
+	adminPinFlag := flag.String("admin-pin", "", "Optional receiver admin PIN for PIN-protected receivers")
 	flag.Parse()
 
 	if *headlessFlag {
@@ -721,7 +746,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "Headless sender membutuhkan --target <ip/host> atau receiver aktif di LAN")
 			os.Exit(1)
 		}
-		runHeadlessSender(*nameFlag, target, *ctrlFlag, *chFlag, *dirFlag)
+		runHeadlessSender(*nameFlag, target, *ctrlFlag, *chFlag, *bitrateFlag, *dirFlag, *adminPinFlag)
 		return
 	}
 
@@ -751,6 +776,7 @@ func main() {
 	)
 
 	sender := NewDesktopSender()
+	sender.SetAdminPin(*adminPinFlag)
 	var discMu sync.Mutex
 	var discovered []DiscoveredReceiver
 
@@ -1124,11 +1150,10 @@ func main() {
 		prefs.SetString("recent_targets", mergeRecentTargets(prefs.String("recent_targets"), recentEntry, 5))
 
 		ch := 2
-		br := 96
 		if chRadio.Selected == "Mono" {
 			ch = 1
-			br = 64
 		}
+		br := resolveOpusBitrate(ch, *bitrateFlag)
 		srcMode := "system"
 		switch srcRadio.Selected {
 		case "Mikrofon":

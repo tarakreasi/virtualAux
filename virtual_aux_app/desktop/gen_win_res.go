@@ -12,7 +12,32 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
+
+func normalizeWinVersion(raw string) string {
+	raw = strings.TrimPrefix(strings.TrimSpace(raw), "v")
+	if raw == "" {
+		return "1.0.0.0"
+	}
+	parts := strings.Split(raw, ".")
+	nums := []string{"0", "0", "0", "0"}
+	valid := false
+	for i := 0; i < len(parts) && i < 4; i++ {
+		p := strings.TrimSpace(parts[i])
+		if n, err := strconv.Atoi(p); err == nil && n >= 0 && n <= 65535 {
+			nums[i] = strconv.Itoa(n)
+			valid = true
+		} else {
+			break
+		}
+	}
+	if !valid {
+		return "1.0.0.0"
+	}
+	return strings.Join(nums, ".")
+}
 
 func makeIconPNG(sz int) ([]byte, error) {
 	img := image.NewNRGBA(image.Rect(0, 0, sz, sz))
@@ -129,9 +154,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	manifest := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+	winVersion := normalizeWinVersion(os.Getenv("VAUX_VERSION"))
+	manifest := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.0.0.0" processorArchitecture="amd64" name="TaraKreasi.VirtualAUX" type="win32"/>
+  <assemblyIdentity version="%s" processorArchitecture="amd64" name="TaraKreasi.VirtualAUX" type="win32"/>
   <description>Virtual AUX - Open Source LAN Audio Extension</description>
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
@@ -140,7 +166,7 @@ func main() {
     </windowsSettings>
   </application>
 </assembly>
-`
+`, winVersion)
 	rc := "1 ICON \"virtualaux.ico\"\n1 24 \"virtualaux.manifest\"\n"
 
 	files := map[string][]byte{

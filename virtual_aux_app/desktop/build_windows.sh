@@ -19,8 +19,8 @@ done
 OPUS_SRC=""
 for candidate in \
   "${OPUS_SRC_DIR:-}" \
-  "$SCRIPT_DIR/../../../BGM/build-opus/opus-1.3.1" \
-  "$SCRIPT_DIR/third_party/opus-1.3.1"; do
+  "$SCRIPT_DIR/third_party/opus-1.3.1" \
+  "$SCRIPT_DIR/../../third_party/opus-1.3.1"; do
   if [ -n "$candidate" ] && [ -d "$candidate/include" ] && [ -f "$candidate/opus_sources.mk" ]; then
     OPUS_SRC="$(cd "$candidate" && pwd)"
     break
@@ -98,7 +98,6 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
   PKG_CONFIG_LIBDIR="$SCRIPT_DIR/build/win-opus" \
   CGO_CFLAGS="-O2" \
   CGO_LDFLAGS="-static-libgcc" \
-  GOPROXY="${GOPROXY:-off}" \
   go build -tags nolibopusfile -trimpath -ldflags="-s -w -H=windowsgui" -o build/VirtualAUX.exe .
 
 echo "[4/4] Verifying Windows PE64 binary & DLL imports..."

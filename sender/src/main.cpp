@@ -17,7 +17,7 @@
 
 namespace {
 
-WebServer                    g_portal(80);
+WebServer                    g_portal(virtualaux::VAUX_SENDER_WEB_PORT);
 virtualaux::SenderConfig     g_cfg;
 virtualaux::SenderWebSetup   g_setup;
 virtualaux::SenderNetwork    g_net;

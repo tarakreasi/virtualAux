@@ -532,9 +532,12 @@ func ProbeTargetsParallel(targets []string, ctrlPort int, perReqTimeout time.Dur
 }
 
 // DiscoverUnicastDNS discovers Virtual AUX receivers across routed subnets/VLANs via Unicast DNS-SD & hostname lookup.
-func DiscoverUnicastDNS(timeout time.Duration) []DiscoveredReceiver {
+func DiscoverUnicastDNS(timeout time.Duration, ctrlPort int) []DiscoveredReceiver {
 	if timeout <= 0 {
 		timeout = 1200 * time.Millisecond
+	}
+	if ctrlPort <= 0 {
+		ctrlPort = DefaultCtrlPort
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -575,7 +578,7 @@ func DiscoverUnicastDNS(timeout time.Duration) []DiscoveredReceiver {
 	}
 
 	// 2. Query default receiver hostnames concurrently
-	for _, host := range []string{"Virtual-AUX-RX-01", "virtual-aux-rx-01", "Lobby-Amp-Aux"} {
+	for _, host := range []string{"Virtual-AUX-RX-01", "virtual-aux-rx-01"} {
 		wg.Add(1)
 		go func(h string) {
 			defer wg.Done()
@@ -588,7 +591,7 @@ func DiscoverUnicastDNS(timeout time.Duration) []DiscoveredReceiver {
 	}
 	wg.Wait()
 
-	return ProbeTargetsParallel(candidates, DefaultCtrlPort, 500*time.Millisecond)
+	return ProbeTargetsParallel(candidates, ctrlPort, 500*time.Millisecond)
 }
 
 func browseMDNSOnly(timeout time.Duration) []DiscoveredReceiver {
@@ -672,7 +675,7 @@ func BrowseReceiversL3(timeout time.Duration, ctrlPort int, hintSpecs ...string)
 	}()
 	go func() {
 		defer wg.Done()
-		addAll(DiscoverUnicastDNS(timeout))
+		addAll(DiscoverUnicastDNS(timeout, ctrlPort))
 	}()
 	if len(hints) > 0 {
 		wg.Add(1)

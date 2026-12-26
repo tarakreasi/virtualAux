@@ -155,6 +155,21 @@ int64_t monotonicMs() {
 
 namespace {
 int g_tx_udp_fd = -1;
+#ifndef VAUX_W5500_SPI_HOST
+#define VAUX_W5500_SPI_HOST SPI3_HOST
+#endif
+
+std::string sanitizeMdnsHostname(const std::string& name) {
+    std::string out;
+    out.reserve(name.size());
+    for (unsigned char c : name) {
+        if (std::isalnum(c)) out.push_back(static_cast<char>(std::tolower(c)));
+        else if ((c == '-' || c == '_' || c == ' ') && !out.empty() && out.back() != '-') out.push_back('-');
+    }
+    while (!out.empty() && out.back() == '-') out.pop_back();
+    return out.empty() ? std::string("virtualaux-tx") : out.substr(0, 32);
+}
+
 bool g_mdns_init = false;
 
 IPAddress parseIpOr(const std::string& s, IPAddress fallback) {
@@ -214,7 +229,7 @@ bool ethTxHwBegin() {
     buscfg.sclk_io_num = PIN_W5500_SCK;
     buscfg.quadwp_io_num = -1;
     buscfg.quadhd_io_num = -1;
-    er = spi_bus_initialize(SPI3_HOST, &buscfg, SPI_DMA_CH_AUTO);
+    er = spi_bus_initialize(VAUX_W5500_SPI_HOST, &buscfg, SPI_DMA_CH_AUTO);
     if (er != ESP_OK && er != ESP_ERR_INVALID_STATE) return false;
 
     if (!g_idf_spi_hdl) {
@@ -222,10 +237,10 @@ bool ethTxHwBegin() {
         devcfg.command_bits = 16;
         devcfg.address_bits = 8;
         devcfg.mode = 0;
-        devcfg.clock_speed_hz = 16 * 1000 * 1000;
+        devcfg.clock_speed_hz = VAUX_W5500_SPI_CLOCK_HZ;
         devcfg.spics_io_num = PIN_W5500_CS;
         devcfg.queue_size = 20;
-        if (spi_bus_add_device(SPI3_HOST, &devcfg, &g_idf_spi_hdl) != ESP_OK || !g_idf_spi_hdl) return false;
+        if (spi_bus_add_device(VAUX_W5500_SPI_HOST, &devcfg, &g_idf_spi_hdl) != ESP_OK || !g_idf_spi_hdl) return false;
     }
 
     if (!g_idf_eth_netif) {
@@ -259,7 +274,7 @@ bool ethTxHwBegin() {
     return esp_eth_start(g_idf_eth_handle) == ESP_OK;
 }
 
-void ethTxSetManualOrLinkLocal(IPAddress ip, IPAddress gw, IPAddress mask) {
+void ethTxSetManualOrLinkLocal(IPAddress ip, IPAddress gw, IPAddress mask, IPAddress dns = IPAddress(0, 0, 0, 0)) {
     if (!g_idf_eth_netif) return;
     esp_netif_dhcpc_stop(g_idf_eth_netif);
     esp_netif_ip_info_t info = {};
@@ -269,6 +284,12 @@ void ethTxSetManualOrLinkLocal(IPAddress ip, IPAddress gw, IPAddress mask) {
     if (esp_netif_set_ip_info(g_idf_eth_netif, &info) == ESP_OK) {
         g_idf_eth_ip = ip;
         g_idf_eth_has_ip = (ip != IPAddress(0, 0, 0, 0));
+    }
+    if (dns != IPAddress(0, 0, 0, 0)) {
+        esp_netif_dns_info_t dinfo = {};
+        dinfo.ip.type = ESP_IPADDR_TYPE_V4;
+        dinfo.ip.u_addr.ip4.addr = static_cast<uint32_t>(dns);
+        esp_netif_set_dns_info(g_idf_eth_netif, ESP_NETIF_DNS_MAIN, &dinfo);
     }
 }
 
@@ -304,24 +325,31 @@ bool SenderNetwork::startEthernet(const SenderConfig& cfg) {
     bool ok = ETH.begin(ETH_PHY_W5500, 1, PIN_W5500_CS, PIN_W5500_INT, PIN_W5500_RST, SPI);
     eth_started_ = ok;
     if (ok && !cfg.eth_dhcp) {
+        IPAddress gw = parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1));
+        IPAddress dns = parseIpOr(cfg.eth_dns, gw);
         ETH.config(parseIpOr(cfg.eth_ip, IPAddress(192, 168, 1, 211)),
-                   parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1)),
-                   parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)));
+                   gw,
+                   parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)),
+                   dns);
     }
     return ok;
 #else
     bool ok = ethTxHwBegin();
     eth_started_ = ok;
     if (ok && !cfg.eth_dhcp) {
+        IPAddress gw = parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1));
+        IPAddress dns = parseIpOr(cfg.eth_dns, gw);
         ethTxSetManualOrLinkLocal(parseIpOr(cfg.eth_ip, IPAddress(192, 168, 1, 211)),
-                                  parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1)),
-                                  parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)));
+                                  gw,
+                                  parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)),
+                                  dns);
     }
     return ok;
 #endif
 }
 
 bool SenderNetwork::begin(const SenderConfig& cfg) {
+    mdns_hostname_ = sanitizeMdnsHostname(cfg.device_name);
     // LAN Ethernet only (W5500 SPI, Auto-DHCP + RFC 3927 Link-Local fallback)
     bool ok = startEthernet(cfg);
     if (g_tx_udp_fd < 0) {
@@ -336,14 +364,18 @@ bool SenderNetwork::begin(const SenderConfig& cfg) {
 }
 
 void SenderNetwork::applyNetworkConfig(const SenderConfig& cfg) {
+    mdns_hostname_ = sanitizeMdnsHostname(cfg.device_name);
     if (!eth_started_) return;
 #if defined(ESP_IDF_VERSION_MAJOR) && ESP_IDF_VERSION_MAJOR >= 5
     if (cfg.eth_dhcp) {
         ETH.config(IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0));
     } else {
+        IPAddress gw = parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1));
+        IPAddress dns = parseIpOr(cfg.eth_dns, gw);
         ETH.config(parseIpOr(cfg.eth_ip, IPAddress(192, 168, 1, 211)),
-                   parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1)),
-                   parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)));
+                   gw,
+                   parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)),
+                   dns);
     }
     if (g_mdns_init) {
         MDNS.end();
@@ -353,9 +385,12 @@ void SenderNetwork::applyNetworkConfig(const SenderConfig& cfg) {
     if (cfg.eth_dhcp) {
         ethTxEnableDhcp();
     } else {
+        IPAddress gw = parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1));
+        IPAddress dns = parseIpOr(cfg.eth_dns, gw);
         ethTxSetManualOrLinkLocal(parseIpOr(cfg.eth_ip, IPAddress(192, 168, 1, 211)),
-                                  parseIpOr(cfg.eth_gw, IPAddress(192, 168, 1, 1)),
-                                  parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)));
+                                  gw,
+                                  parseIpOr(cfg.eth_mask, IPAddress(255, 255, 255, 0)),
+                                  dns);
     }
     if (g_mdns_init) {
         mdns_free();
@@ -442,6 +477,18 @@ void SenderNetwork::loop(const SenderConfig& cfg, bool idle_allow_reprobe, int64
 #endif
     bool has_ip = (local_ip != IPAddress(0, 0, 0, 0));
     std::string cur_ip = has_ip ? std::string(local_ip.toString().c_str()) : "";
+    std::string desired_host = sanitizeMdnsHostname(cfg.device_name);
+    if (desired_host != mdns_hostname_) {
+        mdns_hostname_ = desired_host;
+        if (g_mdns_init) {
+#if defined(ESP_IDF_VERSION_MAJOR) && ESP_IDF_VERSION_MAJOR >= 5
+            MDNS.end();
+#else
+            mdns_free();
+#endif
+            g_mdns_init = false;
+        }
+    }
     if (g_mdns_init && (!link_up || cur_ip != last_ip_)) {
 #if defined(ESP_IDF_VERSION_MAJOR) && ESP_IDF_VERSION_MAJOR >= 5
         MDNS.end();
@@ -549,7 +596,7 @@ bool SenderNetwork::discoverFirstReceiver(DiscoveredReceiver& out, bool require_
     }
 #if defined(ESP_IDF_VERSION_MAJOR) && ESP_IDF_VERSION_MAJOR >= 5
     if (!g_mdns_init) {
-        g_mdns_init = MDNS.begin("virtualaux-tx");
+        g_mdns_init = MDNS.begin(mdns_hostname_.c_str());
     }
     if (g_mdns_init) {
         esp_task_wdt_reset();
@@ -588,7 +635,7 @@ bool SenderNetwork::discoverFirstReceiver(DiscoveredReceiver& out, bool require_
     }
 #else
     if (!g_mdns_init && mdns_init() == ESP_OK) {
-        mdns_hostname_set("virtualaux-tx");
+        mdns_hostname_set(mdns_hostname_.c_str());
         g_mdns_init = true;
     }
     if (g_mdns_init) {

@@ -6,6 +6,7 @@ public class VirtualAuxProtocolTest {
     public static void main(String[] args) {
         testRtpRoundtripAndJitter();
         testReceiverStateMachineLockAndWatchdog();
+        testParseHostPort();
         System.out.println("ALL_ANDROID_PROTOCOL_TESTS_PASS");
     }
 
@@ -122,5 +123,23 @@ public class VirtualAuxProtocolTest {
         assert !sm.isBusy();
         assert starts[0] == 3 && stops[0] == 3;
         System.out.println("[PASS] testReceiverStateMachineLockAndWatchdog");
+    }
+
+    private static void testParseHostPort() {
+        VirtualAuxProtocol.HostPort p1 = VirtualAuxProtocol.parseHostPort("192.168.1.50", 47100);
+        assert "192.168.1.50".equals(p1.host) && p1.port == 47100;
+
+        VirtualAuxProtocol.HostPort p2 = VirtualAuxProtocol.parseHostPort(" 10.20.30.40:48100 ", 47100);
+        assert "10.20.30.40".equals(p2.host) && p2.port == 48100;
+
+        VirtualAuxProtocol.HostPort p3 = VirtualAuxProtocol.parseHostPort("rx.lan:invalid", 47100);
+        assert "rx.lan".equals(p3.host) && p3.port == 47100;
+
+        VirtualAuxProtocol.HostPort p4 = VirtualAuxProtocol.parseHostPort("rx.lan:99999", 47100);
+        assert "rx.lan".equals(p4.host) && p4.port == 47100;
+
+        VirtualAuxProtocol.HostPort p5 = VirtualAuxProtocol.parseHostPort("", 47100);
+        assert "".equals(p5.host) && p5.port == 47100;
+        System.out.println("[PASS] testParseHostPort");
     }
 }

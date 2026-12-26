@@ -87,6 +87,7 @@ private:
     int64_t eth_down_since_ms_ = 0;
     std::string last_ip_;
     std::string last_discovered_ip_;
+    std::string mdns_hostname_ = "virtualaux-tx";
 };
 
 } // namespace virtualaux

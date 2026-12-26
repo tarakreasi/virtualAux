@@ -193,6 +193,7 @@ std::string ReceiverConfig::toJson(const ReceiverConfig& cfg) {
        << "\"eth_ip\":\"" << jsonEscape(cfg.eth_ip) << "\","
        << "\"eth_gw\":\"" << jsonEscape(cfg.eth_gw) << "\","
        << "\"eth_mask\":\"" << jsonEscape(cfg.eth_mask) << "\","
+       << "\"eth_dns\":\"" << jsonEscape(cfg.eth_dns) << "\","
        << "\"pin_protected\":" << (!cfg.admin_pin.empty() ? "true" : "false")
        << "}";
     return os.str();
@@ -228,6 +229,7 @@ ReceiverConfig ReceiverConfig::fromJsonPatch(const std::string& json, const Rece
     if (extractJsonString(json, "eth_ip", s) && isValidIpv4Str(s)) cfg.eth_ip = s;
     if (extractJsonString(json, "eth_gw", s) && isValidIpv4Str(s)) cfg.eth_gw = s;
     if (extractJsonString(json, "eth_mask", s) && isValidIpv4Str(s)) cfg.eth_mask = s;
+    if (extractJsonString(json, "eth_dns", s) && (s.empty() || isValidIpv4Str(s))) cfg.eth_dns = s;
     if (extractJsonString(json, "new_admin_pin", s)) {
         cfg.admin_pin = s.substr(0, 32);
     } else if (cfg.admin_pin.empty() && extractJsonString(json, "admin_pin", s)) {
@@ -256,6 +258,7 @@ bool ConfigStore::load(ReceiverConfig& out) {
     out.eth_ip       = prefs.getString("eth_ip", out.eth_ip.c_str()).c_str();
     out.eth_gw       = prefs.getString("eth_gw", out.eth_gw.c_str()).c_str();
     out.eth_mask     = prefs.getString("eth_mask", out.eth_mask.c_str()).c_str();
+    out.eth_dns      = prefs.getString("eth_dns", out.eth_dns.c_str()).c_str();
     out.admin_pin    = prefs.getString("adm_pin", "").c_str();
     prefs.end();
     return true;
@@ -274,6 +277,7 @@ bool ConfigStore::save(const ReceiverConfig& cfg) {
     prefs.putString("eth_ip", cfg.eth_ip.c_str());
     prefs.putString("eth_gw", cfg.eth_gw.c_str());
     prefs.putString("eth_mask", cfg.eth_mask.c_str());
+    prefs.putString("eth_dns", cfg.eth_dns.c_str());
     prefs.putString("adm_pin", cfg.admin_pin.c_str());
     prefs.end();
     return true;

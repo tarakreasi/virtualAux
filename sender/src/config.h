@@ -6,39 +6,124 @@
 namespace virtualaux {
 
 #if defined(VAUX_BOARD_ESP32_IPPA_IN)
-constexpr int PIN_W5500_MOSI = 23;
-constexpr int PIN_W5500_SCK  = 18;
-constexpr int PIN_W5500_MISO = 19;
-constexpr int PIN_W5500_CS   = 33;
-constexpr int PIN_W5500_INT  = 32;
-constexpr int PIN_W5500_RST  = 13;
+#ifndef VAUX_PIN_W5500_MOSI
+#define VAUX_PIN_W5500_MOSI 23
+#endif
+#ifndef VAUX_PIN_W5500_SCK
+#define VAUX_PIN_W5500_SCK 18
+#endif
+#ifndef VAUX_PIN_W5500_MISO
+#define VAUX_PIN_W5500_MISO 19
+#endif
+#ifndef VAUX_PIN_W5500_CS
+#define VAUX_PIN_W5500_CS 33
+#endif
+#ifndef VAUX_PIN_W5500_INT
+#define VAUX_PIN_W5500_INT 32
+#endif
+#ifndef VAUX_PIN_W5500_RST
+#define VAUX_PIN_W5500_RST 13
+#endif
 
 // ESP32 (D0WD) supports hardware MCLK CLK_OUT1 on GPIO0; PCM1808 BCK/WS/DOUT avoid W5500 SPI
-constexpr int PIN_I2S_BCLK   = 27;
-constexpr int PIN_I2S_WS     = 25;
-constexpr int PIN_I2S_DIN    = 26;
-constexpr int PIN_I2S_MCLK   = 0;
+#ifndef VAUX_PIN_I2S_BCLK
+#define VAUX_PIN_I2S_BCLK 27
+#endif
+#ifndef VAUX_PIN_I2S_WS
+#define VAUX_PIN_I2S_WS 25
+#endif
+#ifndef VAUX_PIN_I2S_DIN
+#define VAUX_PIN_I2S_DIN 26
+#endif
+#ifndef VAUX_PIN_I2S_MCLK
+#define VAUX_PIN_I2S_MCLK 0
+#endif
 
-constexpr int PIN_LED_STATUS = 2;
-constexpr int PIN_BTN_STREAM = 14;
+#ifndef VAUX_PIN_LED_STATUS
+#define VAUX_PIN_LED_STATUS 2
+#endif
+#ifndef VAUX_PIN_BTN_STREAM
+#define VAUX_PIN_BTN_STREAM 14
+#endif
 #else
 // Safe ESP32-S3-N16R8 GPIO Pinout (avoids Flash 26..32, OPI PSRAM 33..37, USB 19..20, Strapping 0,3,45,46)
-constexpr int PIN_W5500_MOSI = 11;
-constexpr int PIN_W5500_SCK  = 12;
-constexpr int PIN_W5500_MISO = 13;
-constexpr int PIN_W5500_CS   = 10;
-constexpr int PIN_W5500_INT  = 14;
-constexpr int PIN_W5500_RST  = 21;
+#ifndef VAUX_PIN_W5500_MOSI
+#define VAUX_PIN_W5500_MOSI 11
+#endif
+#ifndef VAUX_PIN_W5500_SCK
+#define VAUX_PIN_W5500_SCK 12
+#endif
+#ifndef VAUX_PIN_W5500_MISO
+#define VAUX_PIN_W5500_MISO 13
+#endif
+#ifndef VAUX_PIN_W5500_CS
+#define VAUX_PIN_W5500_CS 10
+#endif
+#ifndef VAUX_PIN_W5500_INT
+#define VAUX_PIN_W5500_INT 14
+#endif
+#ifndef VAUX_PIN_W5500_RST
+#define VAUX_PIN_W5500_RST 21
+#endif
 
 // PCM1808 I2S Slave ADC requires 256*Fs MCLK = 12.288 MHz on GPIO7
-constexpr int PIN_I2S_BCLK   = 4;
-constexpr int PIN_I2S_WS     = 5;
-constexpr int PIN_I2S_DIN    = 6;
-constexpr int PIN_I2S_MCLK   = 7;
-
-constexpr int PIN_LED_STATUS = 1;
-constexpr int PIN_BTN_STREAM = 2;
+#ifndef VAUX_PIN_I2S_BCLK
+#define VAUX_PIN_I2S_BCLK 4
 #endif
+#ifndef VAUX_PIN_I2S_WS
+#define VAUX_PIN_I2S_WS 5
+#endif
+#ifndef VAUX_PIN_I2S_DIN
+#define VAUX_PIN_I2S_DIN 6
+#endif
+#ifndef VAUX_PIN_I2S_MCLK
+#define VAUX_PIN_I2S_MCLK 7
+#endif
+
+#ifndef VAUX_PIN_LED_STATUS
+#define VAUX_PIN_LED_STATUS 1
+#endif
+#ifndef VAUX_PIN_BTN_STREAM
+#define VAUX_PIN_BTN_STREAM 2
+#endif
+#endif
+
+#ifndef VAUX_W5500_SPI_CLOCK_HZ
+#define VAUX_W5500_SPI_CLOCK_HZ 16000000
+#endif
+#ifndef VAUX_SENDER_WEB_PORT
+#define VAUX_SENDER_WEB_PORT 80
+#endif
+#ifndef VAUX_DEFAULT_TX_NAME
+#define VAUX_DEFAULT_TX_NAME "Virtual-AUX-TX-01"
+#endif
+#ifndef VAUX_DEFAULT_TX_IP
+#define VAUX_DEFAULT_TX_IP "192.168.1.211"
+#endif
+#ifndef VAUX_DEFAULT_ETH_GW
+#define VAUX_DEFAULT_ETH_GW "192.168.1.1"
+#endif
+#ifndef VAUX_DEFAULT_ETH_MASK
+#define VAUX_DEFAULT_ETH_MASK "255.255.255.0"
+#endif
+#ifndef VAUX_DEFAULT_ETH_DNS
+#define VAUX_DEFAULT_ETH_DNS ""
+#endif
+
+constexpr int PIN_W5500_MOSI = VAUX_PIN_W5500_MOSI;
+constexpr int PIN_W5500_SCK  = VAUX_PIN_W5500_SCK;
+constexpr int PIN_W5500_MISO = VAUX_PIN_W5500_MISO;
+constexpr int PIN_W5500_CS   = VAUX_PIN_W5500_CS;
+constexpr int PIN_W5500_INT  = VAUX_PIN_W5500_INT;
+constexpr int PIN_W5500_RST  = VAUX_PIN_W5500_RST;
+
+constexpr int PIN_I2S_BCLK   = VAUX_PIN_I2S_BCLK;
+constexpr int PIN_I2S_WS     = VAUX_PIN_I2S_WS;
+constexpr int PIN_I2S_DIN    = VAUX_PIN_I2S_DIN;
+constexpr int PIN_I2S_MCLK   = VAUX_PIN_I2S_MCLK;
+
+constexpr int PIN_LED_STATUS = VAUX_PIN_LED_STATUS;
+constexpr int PIN_BTN_STREAM = VAUX_PIN_BTN_STREAM;
 
 constexpr uint16_t DEFAULT_CTRL_PORT     = 47100;
 constexpr uint16_t DEFAULT_RTP_PORT      = 47102;
@@ -78,7 +163,7 @@ std::string escapeJsonString(const std::string& s);
 bool        findTopLevelJsonValuePos(const std::string& json, const std::string& key, size_t& val_pos);
 
 struct SenderConfig {
-    std::string device_name          = "Virtual-AUX-TX-01";
+    std::string device_name          = VAUX_DEFAULT_TX_NAME;
     std::string target_host          = ""; // Empty = mDNS / DNS-SD auto-discover
     std::string paired_receiver_name = ""; // Optional: lock auto-discover to exact receiver name
     uint16_t    target_ctrl_port = DEFAULT_CTRL_PORT;
@@ -97,9 +182,10 @@ struct SenderConfig {
     NetworkMode network_mode     = NetworkMode::ETH_ONLY;
     bool        eth_dhcp         = true;
     bool        eth_autoip       = true; // RFC 3927 169.254.x.y fallback for direct RJ45 P2P
-    std::string eth_ip           = "192.168.1.211";
-    std::string eth_gw           = "192.168.1.1";
-    std::string eth_mask         = "255.255.255.0";
+    std::string eth_ip           = VAUX_DEFAULT_TX_IP;
+    std::string eth_gw           = VAUX_DEFAULT_ETH_GW;
+    std::string eth_mask         = VAUX_DEFAULT_ETH_MASK;
+    std::string eth_dns          = VAUX_DEFAULT_ETH_DNS; // Empty = fallback to eth_gw in static mode
     std::string admin_pin        = ""; // Optional: empty = zero-config; non-empty protects web setup/control
 
     static std::string toJson(const SenderConfig& cfg);

@@ -19,7 +19,7 @@ make -C "$ROOT_DIR/receiver" test
 make -C "$ROOT_DIR/sender" test
 
 echo "[3/5] Running Go Desktop unit & self-loopback tests (uncached)..."
-(cd "$ROOT_DIR/virtual_aux_app/desktop" && GOPROXY=off go test -count=1 -v ./...)
+(cd "$ROOT_DIR/virtual_aux_app/desktop" && go test -tags nolibopusfile -count=1 -v ./...)
 
 echo "[4/5] Running Android build + JVM protocol tests..."
 "$ROOT_DIR/virtual_aux_app/android/build.sh"
@@ -63,7 +63,7 @@ sleep 0.3
 (cd "$ROOT_DIR/virtual_aux_app/desktop" && \
   VAUX_CPP_BRIDGE="$ROOT_DIR/tests/build/e2e_tx_bridge" \
   VAUX_CPP_RX_CTRL="$CTRL_PORT" \
-  GOPROXY=off go test -count=1 -v -tags=e2e -run TestCrossComponentCppAndGoE2E ./...)
+  go test -tags "e2e nolibopusfile" -count=1 -v -run TestCrossComponentCppAndGoE2E ./...)
 
 # 2. Hardware Point-to-Point PCM24 Standard (5ms) & Ultra-Low-Latency Direct-Cable (2ms) live E2E
 "$ROOT_DIR/tests/build/e2e_tx_bridge" 127.0.0.1 "$CTRL_PORT" 2 0 pcm24 0

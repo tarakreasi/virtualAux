@@ -1,4 +1,5 @@
 Import("env")
+import os
 import pathlib
 import shutil
 
@@ -21,10 +22,13 @@ pio_inc.mkdir(parents=True, exist_ok=True)
     "#undef OPUS_HAVE_RTCD\n"
 )
 
-opus_candidates = [
+opus_candidates = []
+if os.environ.get("OPUS_SRC_DIR"):
+    opus_candidates.append(pathlib.Path(os.environ["OPUS_SRC_DIR"]))
+opus_candidates.extend([
     proj_dir / "third_party" / "opus-1.3.1",
-    proj_dir.parent.parent / "BGM" / "build-opus" / "opus-1.3.1",
-]
+    proj_dir.parent / "third_party" / "opus-1.3.1",
+])
 opus_src = None
 for cand in opus_candidates:
     if (cand / "include" / "opus.h").is_file() and (cand / "opus_sources.mk").is_file():
@@ -32,7 +36,9 @@ for cand in opus_candidates:
         break
 
 if opus_src is None:
-    raise RuntimeError("Offline Opus 1.3.1 source tree not found for esp32dev offline build.")
+    raise RuntimeError(
+        "Opus 1.3.1 source tree not found. Set OPUS_SRC_DIR or place it in third_party/opus-1.3.1."
+    )
 
 for hdr in (opus_src / "include").glob("*.h"):
     shutil.copy2(hdr, pio_inc / hdr.name)

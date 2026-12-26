@@ -507,6 +507,14 @@ void testReliabilityAndHardeningRegressions() {
     assert(!ctrl.tickWatchdogs(t_base + 3800)); // 2580ms since last RTP (< 4000ms) -> stays PLAYING
     assert(ctrl.tickWatchdogs(t_base + 5300));  // > 4000ms silence -> expires cleanly
 
+    // 10. Optional static DNS field validates IPv4, ignores invalid, and allows clearing
+    ReceiverConfig rx_base;
+    ReceiverConfig rx_dns = ReceiverConfig::fromJsonPatch(R"({"eth_dns":"10.0.0.53"})", rx_base);
+    assert(rx_dns.eth_dns == "10.0.0.53");
+    assert(ReceiverConfig::toJson(rx_dns).find("\"eth_dns\":\"10.0.0.53\"") != std::string::npos);
+    assert(ReceiverConfig::fromJsonPatch(R"({"eth_dns":"bad-dns"})", rx_dns).eth_dns == "10.0.0.53");
+    assert(ReceiverConfig::fromJsonPatch(R"({"eth_dns":""})", rx_dns).eth_dns.empty());
+
     std::cout << "[PASS] testReliabilityAndHardeningRegressions\n";
 }
 
