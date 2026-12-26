@@ -17,8 +17,16 @@ $env:CGO_LDFLAGS = "-static-libgcc"
 Write-Host "[1/2] Running Go unit tests..." -ForegroundColor Cyan
 go test -tags nolibopusfile -count=1 -v ./...
 
-Write-Host "[2/2] Building VirtualAUX.exe (Windows GUI, zero console window)..." -ForegroundColor Cyan
-go build -tags nolibopusfile -trimpath -ldflags="-s -w -H=windowsgui" -o "build\VirtualAUX.exe" .
+Write-Host "[2/3] Generating Windows icon & PerMonitorV2 DPI manifest..." -ForegroundColor Cyan
+go run gen_win_res.go
+windres -O coff -F pe-x86-64 -I build/win-res -i build/win-res/virtualaux.rc -o rsrc_windows_amd64.syso
+
+Write-Host "[3/3] Building VirtualAUX.exe (Windows GUI, zero console window)..." -ForegroundColor Cyan
+try {
+    go build -tags nolibopusfile -trimpath -ldflags="-s -w -H=windowsgui" -o "build\VirtualAUX.exe" .
+} finally {
+    Remove-Item -Force -ErrorAction SilentlyContinue "rsrc_windows_amd64.syso"
+}
 
 $info = Get-Item "build\VirtualAUX.exe"
 Write-Host ("SUCCESS: {0} ({1:N2} MB)" -f $info.FullName, ($info.Length / 1MB)) -ForegroundColor Green

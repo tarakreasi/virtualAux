@@ -87,84 +87,9 @@ Cflags: -I\${includedir} -I\${includedir}/opus
 EOF
 
 echo "[2/4] Generating Windows icon (.ico), DPI manifest, and resource (.syso)..."
-python3 - <<'PY'
-import math, struct, zlib, pathlib
+go run gen_win_res.go
 
-def make_png(sz):
-    raw = bytearray()
-    bg = (15, 23, 42, 255)
-    border = (47, 129, 247, 255)
-    bar_heights = [16, 30, 40, 26, 18]
-    bar_colors = [
-        (56, 189, 248, 255),
-        (47, 129, 247, 255),
-        (34, 197, 94, 255),
-        (47, 129, 247, 255),
-        (56, 189, 248, 255),
-    ]
-    scale = sz / 64.0
-    rad = 14.0 * scale
-    for y in range(sz):
-        raw.append(0)
-        for x in range(sz):
-            dx = max(0.0, rad - x, x - (sz - 1 - rad))
-            dy = max(0.0, rad - y, y - (sz - 1 - rad))
-            dist = math.hypot(dx, dy)
-            px = (0, 0, 0, 0)
-            if dist <= rad:
-                bw = max(1.5, 2.2 * scale)
-                if dist >= rad - bw or x < bw or x >= sz - bw or y < bw or y >= sz - bw:
-                    px = border
-                else:
-                    px = bg
-                    for bi, bh in enumerate(bar_heights):
-                        x0 = (12 + bi * 9) * scale
-                        x1 = x0 + 5 * scale
-                        y0 = (64 - bh) * 0.5 * scale
-                        y1 = y0 + bh * scale
-                        if x0 <= x < x1 and y0 <= y < y1:
-                            px = bar_colors[bi]
-                            break
-            raw.extend(px)
-
-    def chunk(tag, data):
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", sz, sz, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
-
-sizes = [16, 32, 48, 64]
-pngs = [make_png(s) for s in sizes]
-header = struct.pack("<HHH", 0, 1, len(sizes))
-entries = bytearray()
-offset = 6 + 16 * len(sizes)
-for s, data in zip(sizes, pngs):
-    entries.extend(struct.pack("<BBBBHHII", s if s < 256 else 0, s if s < 256 else 0, 0, 0, 1, 32, len(data), offset))
-    offset += len(data)
-out = pathlib.Path("build/win-res/virtualaux.ico")
-out.write_bytes(header + bytes(entries) + b"".join(pngs))
-PY
-
-cat > build/win-res/virtualaux.manifest <<'EOF'
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.0.0.0" processorArchitecture="amd64" name="TaraKreasi.VirtualAUX" type="win32"/>
-  <description>Virtual AUX - Open Source LAN Audio Extension</description>
-  <application xmlns="urn:schemas-microsoft-com:asm.v3">
-    <windowsSettings>
-      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
-      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
-    </windowsSettings>
-  </application>
-</assembly>
-EOF
-
-cat > build/win-res/virtualaux.rc <<'EOF'
-1 ICON "build/win-res/virtualaux.ico"
-1 24 "build/win-res/virtualaux.manifest"
-EOF
-
-"$WINDRES" -O coff -F pe-x86-64 -i build/win-res/virtualaux.rc -o rsrc_windows_amd64.syso
+"$WINDRES" -O coff -F pe-x86-64 -I build/win-res -i build/win-res/virtualaux.rc -o rsrc_windows_amd64.syso
 trap 'rm -f "$SCRIPT_DIR/rsrc_windows_amd64.syso"' EXIT
 
 echo "[3/4] Compiling standalone Windows 64-bit VirtualAUX.exe..."
