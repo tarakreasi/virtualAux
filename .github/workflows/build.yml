@@ -14,6 +14,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.21'
+          cache-dependency-path: virtual_aux_app/desktop/go.sum
       - name: Install native audio & graphics build deps
         run: |
           sudo apt-get update
@@ -43,21 +44,64 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.21'
+          cache-dependency-path: virtual_aux_app/desktop/go.sum
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
+          path-type: inherit
           install: >-
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-opus
-      - name: Test and build VirtualAUX.exe (WASAPI Loopback + Windows GUI)
+      - name: Verify toolchain & prepare static Opus
         working-directory: virtual_aux_app/desktop
         run: |
+          which go gcc pkg-config
+          go version
+          gcc --version | head -n 1
+          test -f /ucrt64/lib/libopus.a
+          mkdir -p build/win-opus
+          cp /ucrt64/lib/libopus.a build/win-opus/libopus.a
+          WIN_OPUS_DIR="$(cygpath -m "$(pwd)/build/win-opus")"
+          WIN_INC_DIR="$(cygpath -m /ucrt64/include)"
+          cat > build/win-opus/opus.pc <<EOF
+          libdir=${WIN_OPUS_DIR}
+          includedir=${WIN_INC_DIR}
+
+          Name: Opus
+          Description: Static Opus audio codec for Windows build
+          Version: 1.5
+          Libs: -L\${libdir} -lopus -lm
+          Cflags: -I\${includedir} -I\${includedir}/opus
+          EOF
+          unset PKG_CONFIG_PATH
+          export PKG_CONFIG_LIBDIR="${WIN_OPUS_DIR}"
+          pkg-config --cflags --libs opus
+      - name: Run Go vet & unit tests (Windows)
+        working-directory: virtual_aux_app/desktop
+        run: |
+          unset PKG_CONFIG_PATH
+          export PKG_CONFIG_LIBDIR="$(cygpath -m "$(pwd)/build/win-opus")"
           export CGO_ENABLED=1
           export CGO_LDFLAGS="-static-libgcc"
-          go test -tags nolibopusfile -count=1 ./...
+          go vet -tags nolibopusfile ./...
+          go test -tags nolibopusfile -count=1 -v ./...
+      - name: Build standalone VirtualAUX.exe (WASAPI Loopback + Windows GUI)
+        working-directory: virtual_aux_app/desktop
+        run: |
+          unset PKG_CONFIG_PATH
+          export PKG_CONFIG_LIBDIR="$(cygpath -m "$(pwd)/build/win-opus")"
+          export CGO_ENABLED=1
+          export CGO_LDFLAGS="-static-libgcc"
           mkdir -p build
           go build -tags nolibopusfile -trimpath -ldflags="-s -w -H=windowsgui" -o build/VirtualAUX-windows-amd64.exe .
+          echo "=== DLL Imports ==="
+          DLLS="$(objdump -p build/VirtualAUX-windows-amd64.exe | grep "DLL Name:")"
+          echo "$DLLS"
+          if echo "$DLLS" | grep -iq "libopus"; then
+            echo "ERROR: libopus is dynamically linked!"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: VirtualAUX-windows-amd64
